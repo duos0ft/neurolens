@@ -8,6 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.capabilities.embeddings import EmbeddingProvider
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class PolicySearchResult:
@@ -22,7 +26,7 @@ class PolicySearchResult:
     distance: float
 
 
-MAX_COSINE_DISTANCE = 0.45
+MAX_COSINE_DISTANCE = 0.60
 
 
 class PolicyRetrievalService:
@@ -104,11 +108,28 @@ class PolicyRetrievalService:
             },
         )
 
+        candidates = result.mappings().all()
+
         rows = [
             row
-            for row in result.mappings().all()
+            for row in candidates
             if row["distance"] is not None and float(row["distance"]) <= MAX_COSINE_DISTANCE
         ]
+
+        logger.warning(
+            "Policy retrieval: candidates=%d accepted=%d threshold=%.2f distances=%s",
+            len(candidates),
+            len(rows),
+            MAX_COSINE_DISTANCE,
+            [
+                {
+                    "distance": round(float(row["distance"]), 4),
+                    "document_id": str(row["document_id"]),
+                }
+                for row in candidates
+                if row["distance"] is not None
+            ],
+        )
 
         return [
             PolicySearchResult(
